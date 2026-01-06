@@ -311,10 +311,14 @@ func EscapedF(format string, args ...interface{}) *EscapedContent {
 }
 
 type Grouper struct {
-	Children []ElementRenderer
+	Separator ElementRenderer
+	Children  []ElementRenderer
 }
 
 func (g *Grouper) Render(w io.Writer) error {
+	if g.Separator != nil {
+		return g.renderWithSeparator(w)
+	}
 	for _, child := range g.Children {
 		if child == nil {
 			continue
@@ -326,9 +330,47 @@ func (g *Grouper) Render(w io.Writer) error {
 	return nil
 }
 
+func (g *Grouper) WithSeparator(separator ElementRenderer) *Grouper {
+	g.Separator = separator
+	return g
+}
+
+func (g *Grouper) renderWithSeparator(w io.Writer) error {
+	var last int
+	for i := len(g.Children) - 1; i >= 0; i-- {
+		if g.Children[i] != nil {
+			last = i
+			break
+		}
+	}
+
+	for i, child := range g.Children {
+		if child == nil {
+			continue
+		}
+		if err := child.Render(w); err != nil {
+			return fmt.Errorf("failed to build element: %w", err)
+		}
+		if i < last {
+			if err := g.Separator.Render(w); err != nil {
+				return fmt.Errorf("failed to build separator: %w", err)
+			}
+		}
+	}
+
+	return nil
+}
+
 func Group(children ...ElementRenderer) *Grouper {
 	return &Grouper{
 		Children: children,
+	}
+}
+
+func Join(separator ElementRenderer, children ...ElementRenderer) *Grouper {
+	return &Grouper{
+		Separator: separator,
+		Children:  children,
 	}
 }
 
